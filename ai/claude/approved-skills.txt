@@ -1,0 +1,2 @@
+# Claude-only skills in ai/claude/skills/ that passed the skill-inspector gate.
+# Add one skill directory name per line after approval.

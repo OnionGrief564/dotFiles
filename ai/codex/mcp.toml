@@ -1,0 +1,8 @@
+# User-installed Codex MCP servers.
+# Machine-specific servers (for example Codex's bundled node_repl) stay local.
+# Do not put tokens or absolute user paths here. Use env vars instead.
+#
+# Example:
+# [mcp_servers.my_server]
+# command = "npx"
+# args = ["-y", "some-mcp-server"]
