@@ -1,9 +1,3 @@
-[filter "lfs"]
-    clean = git-lfs clean -- %f
-    smudge = git-lfs smudge -- %f
-    process = git-lfs filter-process
-    required = true
-
 [user]
     email = 9itamar9@gmail.com
     name = ItamarElkarif
@@ -20,11 +14,11 @@
     branch = auto
 
 [color "diff"]
-    meta = yellow 
+    meta = yellow
 
 [core]
     excludesfile = ~/.gitignore
-    editor = nvim# --noplugin
+    editor = nvim
     autocrlf = false
 [apply]
     whitespace = nowarn

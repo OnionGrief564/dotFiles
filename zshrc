@@ -1,6 +1,8 @@
 # Path to your oh-my-zsh installation.
 export ZSH=$HOME/.oh-my-zsh
 
+export PATH="$HOME/.local/bin:$PATH"
+
 # source ~/.bashrc
 # Set name of the theme to load --- if set to "random", it will
 # load a random theme each time oh-my-zsh is loaded, in which case,
@@ -22,12 +24,10 @@ COMPLETION_WAITING_DOTS="true"
 # DISABLE_UNTRACKED_FILES_DIRTY="true"
 
 # Lines configured by zsh-newuser-install
-HISTFILE=~/.histfile
+HISTFILE=~/.zsh_history
 HISTSIZE=1000
 SAVEHIST=1000
 # End of lines configured by zsh-newuser-install
-# The following lines were added by compinstall
-zstyle :compinstall filename '/home/meshulam/.zshrc'
 
 autoload -Uz compinit
 compinit
@@ -65,6 +65,8 @@ bindkey '^H' backward-char
 bindkey -s '^Z' ''
 
 # enable control-s and control-q
-stty start undef
-stty stop undef
+if [[ -t 0 ]]; then
+	stty start undef
+	stty stop undef
+fi
 setopt noflowcontrol
