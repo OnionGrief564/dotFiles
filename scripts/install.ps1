@@ -8,28 +8,69 @@
     Run from any directory; the repository root is derived from this script.
 
 .PARAMETER Only
-    Optional component list: profile, nvim, jj, apps (default: profile, nvim, jj).
+    Optional component list: profile, nvim, jj, ai, ai-instructions,
+    ai-skills, ai-plugins, ai-mcp, apps (default: profile, nvim, jj, ai).
+
+.PARAMETER Apply
+    Apply changes. Without this switch the script runs in read-only dry-run mode.
 
 .PARAMETER DryRun
-    Print actions without changing anything.
+    Print actions without changing anything (default mode, kept for compatibility).
+
+.PARAMETER Root
+    Target directory instead of $HOME. Use this for isolated tests.
 
 .PARAMETER IncludeApps
     Also link VSCode and Windows Terminal settings (only if installed).
 
 .EXAMPLE
-    ./scripts/install.ps1 -DryRun
     ./scripts/install.ps1 -Only profile,nvim
+    ./scripts/install.ps1 -Only ai -Apply
+    ./scripts/install.ps1 -Only ai -Root C:\Temp\test-home -Apply
 #>
 [CmdletBinding()]
 param(
     [string[]]$Only = @(),
     [switch]$DryRun,
+    [switch]$Apply,
+    [string]$Root = '',
     [switch]$IncludeApps
 )
 
 $ErrorActionPreference = 'Stop'
 
+$Only = @(
+    $Only |
+        ForEach-Object { $_ -split ',' } |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ }
+)
+
+if ($Apply -and $PSBoundParameters.ContainsKey('DryRun')) {
+    throw 'Use either -Apply or -DryRun, not both.'
+}
+if (-not $Apply) { $DryRun = $true }
+
 $DotfilesDir = Split-Path -Parent $PSScriptRoot
+$TargetHome = if ($Root) { $Root } else { $HOME }
+$TargetLocalAppData = if ($Root) { Join-Path $TargetHome 'AppData\Local' } else { $env:LOCALAPPDATA }
+$TargetAppData = if ($Root) { Join-Path $TargetHome 'AppData\Roaming' } else { $env:APPDATA }
+if ($Root) {
+    $profileRelative = $null
+    $homePrefix = $HOME.TrimEnd('\') + '\'
+    if ($PROFILE.StartsWith($homePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $profileRelative = $PROFILE.Substring($homePrefix.Length)
+    }
+    if ($profileRelative) {
+        $TargetProfile = Join-Path $TargetHome $profileRelative
+    }
+    else {
+        $TargetProfile = Join-Path $TargetHome 'Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
+    }
+}
+else {
+    $TargetProfile = $PROFILE
+}
 
 function Test-Component {
     param([Parameter(Mandatory)][string]$Name)
@@ -40,6 +81,12 @@ function Test-Component {
     if ($Only -contains $Name) { return $true }
     if ($Name -eq 'apps' -and $Only -contains 'apps') { return [bool]$IncludeApps }
     return $false
+}
+
+function Test-AiPart {
+    param([Parameter(Mandatory)][string]$Name)
+    if ($Only.Count -eq 0) { return $true }
+    return (($Only -contains 'ai') -or ($Only -contains $Name))
 }
 
 function Set-DotfileLink {
@@ -97,23 +144,251 @@ function Set-DotfileLink {
 
 if (Test-Component 'profile') {
     Write-Host '[*] Linking PowerShell profile'
-    Set-DotfileLink -Source (Join-Path $DotfilesDir 'windows\profile.ps1') -Destination $PROFILE
+    Set-DotfileLink -Source (Join-Path $DotfilesDir 'windows\profile.ps1') -Destination $TargetProfile
 }
 
 if (Test-Component 'nvim') {
     Write-Host '[*] Linking Neovim config'
-    Set-DotfileLink -Source (Join-Path $DotfilesDir 'nvim') -Destination (Join-Path $env:LOCALAPPDATA 'nvim')
+    Set-DotfileLink -Source (Join-Path $DotfilesDir 'nvim') -Destination (Join-Path $TargetLocalAppData 'nvim')
 }
 
 if (Test-Component 'jj') {
     Write-Host '[*] Linking jj config'
-    Set-DotfileLink -Source (Join-Path $DotfilesDir 'jj-config.toml') -Destination (Join-Path $env:APPDATA 'jj\config.toml')
+    Set-DotfileLink -Source (Join-Path $DotfilesDir 'jj-config.toml') -Destination (Join-Path $TargetAppData 'jj\config.toml')
+}
+
+function Set-SkillTree {
+    param(
+        [Parameter(Mandatory)][string]$SourceRoot,
+        [Parameter(Mandatory)][string]$DestRoot
+    )
+    if (-not (Test-Path -LiteralPath $SourceRoot)) { return }
+    $dirs = @(Get-ChildItem -LiteralPath $SourceRoot -Directory)
+    foreach ($dir in $dirs) {
+        Set-DotfileLink -Source $dir.FullName -Destination (Join-Path $DestRoot $dir.Name)
+    }
+}
+
+function ConvertTo-Hashtable {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [System.Collections.IDictionary]) {
+        $result = [ordered]@{}
+        foreach ($key in $Value.Keys) { $result[$key] = ConvertTo-Hashtable $Value[$key] }
+        return $result
+    }
+    if ($Value -is [pscustomobject]) {
+        $result = [ordered]@{}
+        foreach ($prop in $Value.PSObject.Properties) { $result[$prop.Name] = ConvertTo-Hashtable $prop.Value }
+        return $result
+    }
+    if ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) {
+        $list = @()
+        foreach ($item in $Value) { $list += ConvertTo-Hashtable $item }
+        return , $list
+    }
+    return $Value
+}
+
+function Read-JsonObject {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return [ordered]@{} }
+    $raw = [IO.File]::ReadAllText($Path)
+    if ([string]::IsNullOrWhiteSpace($raw)) { return [ordered]@{} }
+    $parsed = $raw | ConvertFrom-Json
+    $converted = ConvertTo-Hashtable $parsed
+    if ($null -eq $converted) { return [ordered]@{} }
+    return $converted
+}
+
+function Merge-JsonValue {
+    param($Base, $Overlay)
+    if ($Base -is [System.Collections.IDictionary] -and $Overlay -is [System.Collections.IDictionary]) {
+        $result = [ordered]@{}
+        foreach ($key in $Base.Keys) { $result[$key] = $Base[$key] }
+        foreach ($key in $Overlay.Keys) {
+            if ($result.Contains($key)) {
+                $result[$key] = Merge-JsonValue $result[$key] $Overlay[$key]
+            }
+            else {
+                $result[$key] = $Overlay[$key]
+            }
+        }
+        return $result
+    }
+    if ($Base -is [System.Collections.IEnumerable] -and $Base -isnot [string] -and $Overlay -is [System.Collections.IEnumerable] -and $Overlay -isnot [string]) {
+        $result = @()
+        $seen = @{}
+        foreach ($item in @($Base)) {
+            $marker = ($item | ConvertTo-Json -Compress -Depth 20)
+            if (-not $seen.ContainsKey($marker)) {
+                $result += $item
+                $seen[$marker] = $true
+            }
+        }
+        foreach ($item in @($Overlay)) {
+            $marker = ($item | ConvertTo-Json -Compress -Depth 20)
+            if (-not $seen.ContainsKey($marker)) {
+                $result += $item
+                $seen[$marker] = $true
+            }
+        }
+        return , $result
+    }
+    return $Overlay
+}
+
+function Get-UniqueBackupPath {
+    param([Parameter(Mandatory)][string]$Path)
+    $stamp = Get-Date -Format 'yyyyMMddHHmmss'
+    $candidate = "$Path.bak.$stamp"
+    $index = 1
+    while (Test-Path -LiteralPath $candidate) {
+        $candidate = "$Path.bak.$stamp.$index"
+        $index++
+    }
+    return $candidate
+}
+
+function Update-JsonManifest {
+    param(
+        [Parameter(Mandatory)][string]$Manifest,
+        [Parameter(Mandatory)][string]$Target,
+        [string]$Key = ''
+    )
+    if (-not (Test-Path -LiteralPath $Manifest)) {
+        Write-Warning "Manifest not found: $Manifest"
+        return
+    }
+    $manifestObj = Read-JsonObject $Manifest
+    if ($manifestObj.Count -eq 0) {
+        Write-Host "  skip: $Manifest has no entries"
+        return
+    }
+    $targetExists = Test-Path -LiteralPath $Target
+    $targetObj = [ordered]@{}
+    if ($targetExists) { $targetObj = Read-JsonObject $Target }
+    $overlay = $manifestObj
+    if ($Key) {
+        $overlay = [ordered]@{}
+        $overlay[$Key] = $manifestObj
+    }
+    $merged = Merge-JsonValue $targetObj $overlay
+    $newJson = $merged | ConvertTo-Json -Depth 50
+    if ($targetExists) {
+        $oldJson = $targetObj | ConvertTo-Json -Depth 50
+        if ($oldJson -eq $newJson) {
+            Write-Host "  ok: $Target"
+            return
+        }
+    }
+    if ($DryRun) {
+        Write-Host "[dry-run] merge: $Manifest -> $Target"
+        return
+    }
+    $parent = Split-Path -Parent $Target
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
+    if ($targetExists) {
+        Copy-Item -LiteralPath $Target -Destination (Get-UniqueBackupPath $Target) -Force
+    }
+    [IO.File]::WriteAllText($Target, $newJson + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "  merge: $Manifest -> $Target"
+}
+
+function Update-TomlManifest {
+    param(
+        [Parameter(Mandatory)][string]$Manifest,
+        [Parameter(Mandatory)][string]$Target,
+        [Parameter(Mandatory)][string]$Name
+    )
+    if (-not (Test-Path -LiteralPath $Manifest)) {
+        Write-Warning "Manifest not found: $Manifest"
+        return
+    }
+    $content = [IO.File]::ReadAllText($Manifest)
+    $active = @(($content -split "`r?`n") | Where-Object { $_.Trim() -ne '' -and -not $_.TrimStart().StartsWith('#') })
+    if ($active.Count -eq 0) {
+        Write-Host "  skip: $Manifest has no active entries"
+        return
+    }
+    $start = "# >>> dotfiles ai:$Name >>>"
+    $end = "# <<< dotfiles ai:$Name <<<"
+    $existing = ''
+    if (Test-Path -LiteralPath $Target) { $existing = [IO.File]::ReadAllText($Target) }
+    $eol = "`n"
+    if ($existing.Contains("`r`n")) { $eol = "`r`n" }
+    $body = $content.Trim("`r`n".ToCharArray()) -split "`r?`n"
+    $block = (@($start) + @($body) + @($end)) -join $eol
+    $startIndex = $existing.IndexOf($start)
+    $endIndex = $existing.IndexOf($end)
+    if ($startIndex -ge 0 -and $endIndex -gt $startIndex) {
+        $newText = $existing.Substring(0, $startIndex) + $block + $existing.Substring($endIndex + $end.Length)
+    }
+    elseif ($existing.Length -gt 0) {
+        if ($existing.EndsWith("`n")) { $newText = $existing + $eol + $block + $eol }
+        else { $newText = $existing + $eol + $eol + $block + $eol }
+    }
+    else {
+        $newText = $block + $eol
+    }
+    if ((Test-Path -LiteralPath $Target) -and $newText -eq $existing) {
+        Write-Host "  ok: $Target"
+        return
+    }
+    if ($DryRun) {
+        Write-Host "[dry-run] update managed block '$Name' in $Target"
+        return
+    }
+    $parent = Split-Path -Parent $Target
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
+    if (Test-Path -LiteralPath $Target) {
+        Copy-Item -LiteralPath $Target -Destination (Get-UniqueBackupPath $Target) -Force
+    }
+    [IO.File]::WriteAllText($Target, $newText, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "  merge: $Manifest -> $Target"
+}
+
+if (Test-AiPart 'ai-instructions') {
+    Write-Host '[*] Linking AI harness instructions'
+    $agents = Join-Path $DotfilesDir 'ai\AGENTS.md'
+    Set-DotfileLink -Source $agents -Destination (Join-Path $TargetHome '.claude\CLAUDE.md')
+    Set-DotfileLink -Source $agents -Destination (Join-Path $TargetHome '.codex\AGENTS.md')
+    Set-DotfileLink -Source $agents -Destination (Join-Path $TargetHome '.config\opencode\AGENTS.md')
+}
+
+if (Test-AiPart 'ai-skills') {
+    Write-Host '[*] Linking AI skills'
+    $sharedSkills = Join-Path $DotfilesDir 'ai\skills'
+    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.claude\skills')
+    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.codex\skills')
+    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.config\opencode\skills')
+    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\claude\skills') -DestRoot (Join-Path $TargetHome '.claude\skills')
+    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\codex\skills') -DestRoot (Join-Path $TargetHome '.codex\skills')
+    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\opencode\skills') -DestRoot (Join-Path $TargetHome '.config\opencode\skills')
+}
+
+if (Test-AiPart 'ai-plugins') {
+    Write-Host '[*] Syncing AI plugins'
+    Update-JsonManifest -Manifest (Join-Path $DotfilesDir 'ai\claude\plugins.json') -Target (Join-Path $TargetHome '.claude\settings.json')
+    Update-TomlManifest -Manifest (Join-Path $DotfilesDir 'ai\codex\plugins.toml') -Target (Join-Path $TargetHome '.codex\config.toml') -Name 'plugins'
+    Update-JsonManifest -Manifest (Join-Path $DotfilesDir 'ai\opencode\plugins.json') -Target (Join-Path $TargetHome '.config\opencode\opencode.json')
+}
+
+if (Test-AiPart 'ai-mcp') {
+    Write-Host '[*] Syncing AI MCP servers'
+    Update-JsonManifest -Manifest (Join-Path $DotfilesDir 'ai\claude\mcp.json') -Target (Join-Path $TargetHome '.claude.json') -Key 'mcpServers'
+    Update-TomlManifest -Manifest (Join-Path $DotfilesDir 'ai\codex\mcp.toml') -Target (Join-Path $TargetHome '.codex\config.toml') -Name 'mcp'
+    Update-JsonManifest -Manifest (Join-Path $DotfilesDir 'ai\opencode\mcp.json') -Target (Join-Path $TargetHome '.config\opencode\opencode.json') -Key 'mcp'
 }
 
 if (Test-Component 'apps') {
     Write-Host '[*] Linking app settings'
 
-    $vscodeSettings = Join-Path $env:APPDATA 'Code\User\settings.json'
+    $vscodeSettings = Join-Path $TargetAppData 'Code\User\settings.json'
     if (Test-Path -LiteralPath (Split-Path -Parent $vscodeSettings)) {
         Set-DotfileLink -Source (Join-Path $DotfilesDir 'vscode.json') -Destination $vscodeSettings
     }
@@ -122,8 +397,8 @@ if (Test-Component 'apps') {
     }
 
     $terminalCandidates = @(
-        (Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'),
-        (Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json')
+        (Join-Path $TargetLocalAppData 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'),
+        (Join-Path $TargetLocalAppData 'Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json')
     )
     $terminalSettings = $terminalCandidates | Where-Object { Test-Path -LiteralPath (Split-Path -Parent $_) } | Select-Object -First 1
     if ($terminalSettings) {

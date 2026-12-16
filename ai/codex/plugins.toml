@@ -1,0 +1,7 @@
+# User-installed Codex plugins and marketplaces.
+# Built-in plugins from the Codex desktop runtime are machine-specific.
+# Keep them in the local ~/.codex/config.toml, not here.
+#
+# Example:
+# [plugins."my-plugin@my-marketplace"]
+# enabled = true
