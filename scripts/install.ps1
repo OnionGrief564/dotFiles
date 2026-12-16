@@ -6,6 +6,8 @@
 .DESCRIPTION
     Links Windows configs from this repository into their expected locations.
     Run from any directory; the repository root is derived from this script.
+    Works on Windows PowerShell 5.1 and PowerShell 7+. The profile component
+    installs windows/profile.ps1 for both shells.
 
 .PARAMETER Only
     Optional component list: profile, nvim, jj, ai, ai-instructions,
@@ -56,22 +58,36 @@ $script:SafeRoot = if ($Root) { $Root } else { '' }
 $TargetHome = if ($Root) { $Root } else { $HOME }
 $TargetLocalAppData = if ($Root) { Join-Path $TargetHome 'AppData\Local' } else { $env:LOCALAPPDATA }
 $TargetAppData = if ($Root) { Join-Path $TargetHome 'AppData\Roaming' } else { $env:APPDATA }
-if ($Root) {
-    $profileRelative = $null
-    $homePrefix = $HOME.TrimEnd('\') + '\'
-    if ($PROFILE.StartsWith($homePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-        $profileRelative = $PROFILE.Substring($homePrefix.Length)
+
+function Get-ProfileTargets {
+    param(
+        [Parameter(Mandatory)][string]$HomeDir,
+        [Parameter(Mandatory)][string]$CurrentProfile
+    )
+    # The base folder holds "WindowsPowerShell" (5.1) and "PowerShell" (7+).
+    # Keep a redirected Documents folder (for example OneDrive) and the
+    # folder layout of the running shell.
+    $documentsDir = Join-Path $HomeDir 'Documents'
+    $pattern = '^(.*)[\\/](?:WindowsPowerShell|PowerShell)[\\/]Microsoft\.PowerShell_profile\.ps1$'
+    $match = [regex]::Match($CurrentProfile, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if ($match.Success) {
+        $base = $match.Groups[1].Value.TrimEnd([char[]]@('\', '/'))
+        $homePrefix = $HOME.TrimEnd('\') + '\'
+        if ($base.StartsWith($homePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $relative = $base.Substring($homePrefix.Length)
+            $documentsDir = Join-Path $HomeDir $relative
+        }
+        elseif (-not $script:SafeRoot) {
+            $documentsDir = $base
+        }
     }
-    if ($profileRelative) {
-        $TargetProfile = Join-Path $TargetHome $profileRelative
-    }
-    else {
-        $TargetProfile = Join-Path $TargetHome 'Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1'
-    }
+    return @(
+        (Join-Path (Join-Path $documentsDir 'WindowsPowerShell') 'Microsoft.PowerShell_profile.ps1'),
+        (Join-Path (Join-Path $documentsDir 'PowerShell') 'Microsoft.PowerShell_profile.ps1')
+    )
 }
-else {
-    $TargetProfile = $PROFILE
-}
+
+$TargetProfiles = @(Get-ProfileTargets -HomeDir $TargetHome -CurrentProfile $PROFILE)
 
 function Test-Component {
     param([Parameter(Mandatory)][string]$Name)
@@ -120,6 +136,69 @@ function Assert-SafeTargetPath {
     return $full
 }
 
+function Test-SameContent {
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination
+    )
+    $sourceItem = Get-Item -LiteralPath $Source -Force
+    $destItem = Get-Item -LiteralPath $Destination -Force
+    if ($sourceItem.PSIsContainer -ne $destItem.PSIsContainer) { return $false }
+    $reparse = [System.IO.FileAttributes]::ReparsePoint
+    if ((($sourceItem.Attributes -band $reparse) -ne 0) -or (($destItem.Attributes -band $reparse) -ne 0)) {
+        return $false
+    }
+    if ($sourceItem.PSIsContainer) {
+        $sourceChildren = @(Get-ChildItem -LiteralPath $Source -Force | Sort-Object Name)
+        $destChildren = @(Get-ChildItem -LiteralPath $Destination -Force | Sort-Object Name)
+        if ($sourceChildren.Count -ne $destChildren.Count) { return $false }
+        for ($i = 0; $i -lt $sourceChildren.Count; $i++) {
+            if ($sourceChildren[$i].Name -cne $destChildren[$i].Name) { return $false }
+            if (-not (Test-SameContent -Source $sourceChildren[$i].FullName -Destination $destChildren[$i].FullName)) {
+                return $false
+            }
+        }
+        return $true
+    }
+    if ($sourceItem.Length -ne $destItem.Length) { return $false }
+    $sourceHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+    $destHash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash
+    return ($sourceHash -eq $destHash)
+}
+
+function Get-FileId {
+    param([Parameter(Mandatory)][string]$Path)
+    try {
+        $output = @(& fsutil file queryfileid $Path 2>$null)
+    }
+    catch {
+        return $null
+    }
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $text = ($output | Out-String)
+    if ($text -match '(0x[0-9a-fA-F]+)') { return $Matches[1].ToLowerInvariant() }
+    return $null
+}
+
+function Test-ExistingLink {
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination,
+        [Parameter(Mandatory)]$Item
+    )
+    if ($Item.LinkType -eq 'SymbolicLink' -or $Item.LinkType -eq 'Junction') {
+        return (@($Item.Target) -contains $Source)
+    }
+    if ($Item.LinkType -eq 'HardLink') {
+        if (@($Item.Target) -contains $Source) { return $true }
+        # PowerShell 7 does not report Target for hard links. Compare file IDs.
+        $sourceId = Get-FileId -Path $Source
+        $destId = Get-FileId -Path $Destination
+        return ($sourceId -and ($sourceId -eq $destId))
+    }
+    return $false
+}
+
 function Set-DotfileLink {
     param(
         [Parameter(Mandatory)][string]$Source,
@@ -136,10 +215,16 @@ function Set-DotfileLink {
         Assert-SafeTargetPath -Path $parent | Out-Null
     }
 
+    $sourceItem = Get-Item -LiteralPath $Source -Force
     $item = Get-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
-    if ($item -and $item.LinkType -eq 'SymbolicLink' -and $item.Target -eq $Source) {
+    if ($item -and (Test-ExistingLink -Source $Source -Destination $Destination -Item $item)) {
         Write-Host "  ok: $Destination -> $Source"
         return
+    }
+
+    $identicalCopy = $false
+    if ($item -and -not $item.LinkType) {
+        $identicalCopy = Test-SameContent -Source $Source -Destination $Destination
     }
 
     if ($parent -and -not (Test-Path -LiteralPath $parent)) {
@@ -151,6 +236,7 @@ function Set-DotfileLink {
         }
     }
 
+    $backup = $null
     if ($item) {
         $backup = "$Destination.bak.$(Get-Date -Format 'yyyyMMddHHmmss')"
         if ($DryRun) {
@@ -162,24 +248,57 @@ function Set-DotfileLink {
     }
 
     if ($DryRun) {
-        Write-Host "[dry-run] New-Item -ItemType SymbolicLink -Path $Destination -Target $Source"
+        $fallbackName = if ($sourceItem.PSIsContainer) { 'junction' } else { 'hard link' }
+        Write-Host "[dry-run] link: $Destination -> $Source (symlink, else $fallbackName, else copy)"
         return
     }
 
+    # Prefer a symbolic link. Without Developer Mode or admin rights, use a
+    # junction for folders or a hard link for files. Copy as a last resort.
     try {
-        New-Item -ItemType SymbolicLink -Path $Destination -Target $Source -Force | Out-Null
+        New-Item -ItemType SymbolicLink -Path $Destination -Target $Source -Force -ErrorAction Stop | Out-Null
+        if ($identicalCopy -and $backup) {
+            Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+        }
         Write-Host "  link: $Destination -> $Source"
+        return
     }
     catch {
-        Write-Warning "Could not create symlink at ${Destination}: $($_.Exception.Message)"
-        Write-Warning 'Enable Developer Mode or run as Administrator. Falling back to copy.'
-        Copy-Item -Path $Source -Destination $Destination -Recurse -Force
+        $symlinkError = $_.Exception.Message
     }
+
+    $fallbackType = if ($sourceItem.PSIsContainer) { 'Junction' } else { 'HardLink' }
+    try {
+        New-Item -ItemType $fallbackType -Path $Destination -Target $Source -ErrorAction Stop | Out-Null
+        if ($identicalCopy -and $backup) {
+            Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Write-Host "  $($fallbackType.ToLower()): $Destination -> $Source"
+        return
+    }
+    catch {
+        $fallbackError = $_.Exception.Message
+    }
+
+    if ($identicalCopy -and $backup) {
+        # The old copy is already correct and no link type works here.
+        Move-Item -LiteralPath $backup -Destination $Destination -Force
+        Write-Host "  ok: $Destination (copy matches $Source)"
+        return
+    }
+
+    Write-Warning "Could not create a symlink at ${Destination}: $symlinkError"
+    Write-Warning "Could not create a $($fallbackType.ToLower()) at ${Destination}: $fallbackError"
+    Write-Warning 'Falling back to copy.'
+    Copy-Item -Path $Source -Destination $Destination -Recurse -Force
 }
 
 if (Test-Component 'profile') {
-    Write-Host '[*] Linking PowerShell profile'
-    Set-DotfileLink -Source (Join-Path $DotfilesDir 'windows\profile.ps1') -Destination $TargetProfile
+    Write-Host '[*] Linking PowerShell profile (Windows PowerShell 5.1 and PowerShell 7+)'
+    $profileSource = Join-Path $DotfilesDir 'windows\profile.ps1'
+    foreach ($profileTarget in $TargetProfiles) {
+        Set-DotfileLink -Source $profileSource -Destination $profileTarget
+    }
 }
 
 if (Test-Component 'nvim') {

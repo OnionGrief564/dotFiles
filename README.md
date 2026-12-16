@@ -55,8 +55,20 @@ Existing files are backed up to `<path>.bak.<timestamp>` before being replaced.
 ./scripts/install.ps1 -IncludeApps -Apply  # also link VSCode / Windows Terminal settings
 ```
 
-Creating symlinks requires Developer Mode or an elevated shell; the script
-falls back to copying if symlinks are unavailable.
+The script links each config in this order:
+
+1. Symbolic link (needs Developer Mode or an elevated shell).
+2. Junction for folders, hard link for files (no special rights needed; same drive only).
+3. Copy (last resort).
+
+A plain copy that already matches its source is upgraded to a link when one is
+available. Hard links can break when a tool replaces the file (for example
+`git pull` or an editor that saves by rename). Run the script again to restore
+the link.
+
+The script works on Windows PowerShell 5.1 and PowerShell 7+. The `profile`
+component installs `windows/profile.ps1` for both shells (`Documents\WindowsPowerShell`
+and `Documents\PowerShell`).
 
 ## AI harness configs
 
@@ -69,6 +81,19 @@ The `ai/` folder holds shared and harness-specific AI files. See
 - `ai/skills/` — shared skills. Linked into every harness's skills folder.
 - `ai/claude/`, `ai/codex/`, `ai/opencode/` — harness-only skills, plugin
   lists, and MCP server definitions.
+- `skillspector` — CLI used by the `skill-inspector` gate. Install it with
+  `uv tool install --python 3.13 git+https://github.com/NVIDIA/skillspector.git`
+  or use the helper script:
+
+```bash
+./scripts/install-skillspector.sh            # preview (dry-run)
+./scripts/install-skillspector.sh --apply    # install
+```
+
+```powershell
+./scripts/install-skillspector.ps1           # preview (dry-run)
+./scripts/install-skillspector.ps1 -Apply    # install
+```
 
 Skills are linked only when listed in the matching `approved-skills.txt`
 allowlist. Plugins and MCP entries are merged into the existing local
