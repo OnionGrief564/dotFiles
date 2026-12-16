@@ -20,7 +20,7 @@ bind \cb beginning-of-line
 export VISUAL=nvim
 export EDITOR="$VISUAL"
 
-set -gx PATH $PATH /home/meshulam/.cargo/bin
+fish_add_path $HOME/.local/bin $HOME/.cargo/bin
 
 # enabaling ssh for git 
 if not pgrep --full ssh-agent | string collect > /dev/null

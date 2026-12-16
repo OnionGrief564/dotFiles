@@ -1,9 +1,3 @@
-set runtimepath^=~/.vim runtimepath+=~/.vim/after
-    let &packpath = &runtimepath
-source ~\Documents\dotFiles\vim\general.vim
-
-command! EditSettings e ~\AppData\Local\nvim/init.vim
-
-source ~\Documents\dotFiles\vim\init.vim
-
-set guifont=FiraCode:h16
+" Deprecated: Windows Neovim now uses the shared Lua config (../init.lua),
+" linked to %LOCALAPPDATA%\nvim by scripts/install.ps1.
+" Safe to delete this file with `git rm windows/init.vim`.

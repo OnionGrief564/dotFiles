@@ -1,3 +1,5 @@
+export PATH="$HOME/.local/bin:$PATH"
+
 alias gp="git push"
 # Only if gitconfig with push.default current (like in gitconfig)
 alias gpu="git push -u"

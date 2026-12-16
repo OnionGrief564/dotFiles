@@ -9,6 +9,7 @@ return {
 				version = '2.*',
 			},
 		},
+		opts = {},
 	},
 
 	-- LSP manager
