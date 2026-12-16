@@ -29,7 +29,11 @@ EOF
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--python)
-		PYTHON_VERSION="${2:-}"
+		if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+			echo "Missing value for --python" >&2
+			exit 1
+		fi
+		PYTHON_VERSION="$2"
 		shift 2
 		;;
 	--python=*)
