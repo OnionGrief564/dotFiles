@@ -16,4 +16,5 @@ else
 fi
 
 url="https://cht.sh/${selected}/${encoded}"
+# shellcheck disable=SC2016 # expanded by the inner bash, not here
 tmux neww bash -c 'curl -fsS "$1"; echo; read -r -n 1 -p "Press any key to close..."' _ "$url"

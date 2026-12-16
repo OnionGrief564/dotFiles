@@ -30,6 +30,7 @@ fi
 
 if command -v pwsh >/dev/null 2>&1; then
 	echo "[*] PSScriptAnalyzer"
+	# shellcheck disable=SC2016 # PowerShell variables, expanded inside pwsh
 	pwsh -NoProfile -Command '
 		$ErrorActionPreference = "Stop"
 		if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {

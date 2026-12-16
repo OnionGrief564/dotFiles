@@ -79,7 +79,8 @@ link_path() {
 	fi
 
 	if [[ -e "$dest" || -L "$dest" ]]; then
-		local backup="${dest}.bak.$(timestamp)"
+		local backup
+		backup="${dest}.bak.$(timestamp)"
 		echo "  backup: $dest -> $backup"
 		run mv "$dest" "$backup"
 	fi
