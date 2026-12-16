@@ -6,3 +6,7 @@
 # [mcp_servers.my_server]
 # command = "npx"
 # args = ["-y", "some-mcp-server"]
+
+# Notion uses OAuth. Sign in locally with `codex mcp login notion`.
+[mcp_servers.notion]
+url = "https://mcp.notion.com/mcp"
