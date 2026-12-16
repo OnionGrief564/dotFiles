@@ -37,19 +37,35 @@ EOF
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--only)
-		ONLY="${2:-}"
+		if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+			echo "Missing value for --only" >&2
+			exit 1
+		fi
+		ONLY="$2"
 		shift 2
 		;;
 	--only=*)
 		ONLY="${1#*=}"
+		if [[ -z "$ONLY" ]]; then
+			echo "Missing value for --only" >&2
+			exit 1
+		fi
 		shift
 		;;
 	--root)
-		ROOT_DIR="${2:-}"
+		if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+			echo "Missing value for --root" >&2
+			exit 1
+		fi
+		ROOT_DIR="$2"
 		shift 2
 		;;
 	--root=*)
 		ROOT_DIR="${1#*=}"
+		if [[ -z "$ROOT_DIR" ]]; then
+			echo "Missing value for --root" >&2
+			exit 1
+		fi
 		shift
 		;;
 	--apply)
