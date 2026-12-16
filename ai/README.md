@@ -23,6 +23,16 @@ This folder keeps shared and harness-specific AI files in one place.
 Shared files live at the top of `ai/`. Files that only one harness uses
 live in that harness folder (`ai/claude/`, `ai/codex/`, `ai/opencode/`).
 
+Skill linking uses allowlists:
+
+- `ai/approved-skills.txt` for shared `ai/skills/`
+- `ai/claude/approved-skills.txt` for Claude-only skills
+- `ai/codex/approved-skills.txt` for Codex-only skills
+- `ai/opencode/approved-skills.txt` for OpenCode-only skills
+
+Each line is one skill directory name. Comment lines start with `#`.
+Directories not listed are skipped.
+
 ## Manifest formats
 
 Claude plugins (`ai/claude/plugins.json`) is a JSON object. Its top-level
@@ -95,9 +105,13 @@ outside the managed block.
 - Keep machine-specific paths, auth commands, hooks, and bundled
   marketplace caches local. For example, Codex's `node_repl` server and
   bundled desktop plugins stay in `~/.codex/config.toml`.
-- Add a skill only after the `skill-inspector` gate passes.
+- Add a skill only after the `skill-inspector` gate passes. Then add its
+  directory name to the matching `approved-skills.txt` allowlist.
+- Manifest writes refuse symlink targets and stay inside the `--root` /
+  `-Root` directory when one is set.
 - Codex config is also updated by the Codex app. The installer only touches
-  its own marked blocks. Back up local config before major changes.
+  its own marked blocks. Malformed or duplicate markers stop the merge.
+  Back up local config before major changes.
 
 ## Install
 

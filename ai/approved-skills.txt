@@ -1,0 +1,3 @@
+# Skills in ai/skills/ that passed the skill-inspector gate.
+# Add one skill directory name per line after approval.
+skill-inspector

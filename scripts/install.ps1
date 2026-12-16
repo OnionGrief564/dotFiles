@@ -52,6 +52,7 @@ if ($Apply -and $PSBoundParameters.ContainsKey('DryRun')) {
 if (-not $Apply) { $DryRun = $true }
 
 $DotfilesDir = Split-Path -Parent $PSScriptRoot
+$script:SafeRoot = if ($Root) { $Root } else { '' }
 $TargetHome = if ($Root) { $Root } else { $HOME }
 $TargetLocalAppData = if ($Root) { Join-Path $TargetHome 'AppData\Local' } else { $env:LOCALAPPDATA }
 $TargetAppData = if ($Root) { Join-Path $TargetHome 'AppData\Roaming' } else { $env:APPDATA }
@@ -89,6 +90,36 @@ function Test-AiPart {
     return (($Only -contains 'ai') -or ($Only -contains $Name))
 }
 
+function Assert-SafeTargetPath {
+    param([Parameter(Mandatory)][string]$Path)
+    $full = [System.IO.Path]::GetFullPath($Path)
+
+    if ($script:SafeRoot) {
+        $rootFull = [System.IO.Path]::GetFullPath($script:SafeRoot).TrimEnd([char[]]@('\', '/'))
+        $prefix = $rootFull + '\'
+        if (-not $full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Refusing to write outside root $($script:SafeRoot): $Path"
+        }
+        $pathRoot = [System.IO.Path]::GetPathRoot($full)
+        $current = $pathRoot
+        $relative = $full.Substring($pathRoot.Length)
+        foreach ($part in ($relative -split '[\\/]' | Where-Object { $_ })) {
+            $current = Join-Path $current $part
+            $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
+            if ($item -and (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw "Refusing to write through symlink or reparse point: $current"
+            }
+        }
+    }
+    else {
+        $item = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+        if ($item -and (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw "Refusing to write through symlink or reparse point: $full"
+        }
+    }
+    return $full
+}
+
 function Set-DotfileLink {
     param(
         [Parameter(Mandatory)][string]$Source,
@@ -100,13 +131,17 @@ function Set-DotfileLink {
         return
     }
 
+    $parent = Split-Path -Parent $Destination
+    if ($script:SafeRoot -and $parent) {
+        Assert-SafeTargetPath -Path $parent | Out-Null
+    }
+
     $item = Get-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
     if ($item -and $item.LinkType -eq 'SymbolicLink' -and $item.Target -eq $Source) {
         Write-Host "  ok: $Destination -> $Source"
         return
     }
 
-    $parent = Split-Path -Parent $Destination
     if ($parent -and -not (Test-Path -LiteralPath $parent)) {
         if ($DryRun) {
             Write-Host "[dry-run] mkdir $parent"
@@ -157,14 +192,32 @@ if (Test-Component 'jj') {
     Set-DotfileLink -Source (Join-Path $DotfilesDir 'jj-config.toml') -Destination (Join-Path $TargetAppData 'jj\config.toml')
 }
 
+function Test-SkillApproved {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$AllowList
+    )
+    if (-not (Test-Path -LiteralPath $AllowList)) { return $false }
+    foreach ($line in Get-Content -LiteralPath $AllowList) {
+        $trimmed = ($line -replace '#.*$', '').Trim()
+        if ($trimmed -eq $Name) { return $true }
+    }
+    return $false
+}
+
 function Set-SkillTree {
     param(
         [Parameter(Mandatory)][string]$SourceRoot,
-        [Parameter(Mandatory)][string]$DestRoot
+        [Parameter(Mandatory)][string]$DestRoot,
+        [Parameter(Mandatory)][string]$AllowList
     )
     if (-not (Test-Path -LiteralPath $SourceRoot)) { return }
     $dirs = @(Get-ChildItem -LiteralPath $SourceRoot -Directory)
     foreach ($dir in $dirs) {
+        if (-not (Test-SkillApproved -Name $dir.Name -AllowList $AllowList)) {
+            Write-Host "  skip: skill '$($dir.Name)' is not approved in $AllowList"
+            continue
+        }
         Set-DotfileLink -Source $dir.FullName -Destination (Join-Path $DestRoot $dir.Name)
     }
 }
@@ -265,6 +318,7 @@ function Update-JsonManifest {
         Write-Host "  skip: $Manifest has no entries"
         return
     }
+    $Target = Assert-SafeTargetPath -Path $Target
     $targetExists = Test-Path -LiteralPath $Target
     $targetObj = [ordered]@{}
     if ($targetExists) { $targetObj = Read-JsonObject $Target }
@@ -313,6 +367,7 @@ function Update-TomlManifest {
         Write-Host "  skip: $Manifest has no active entries"
         return
     }
+    $Target = Assert-SafeTargetPath -Path $Target
     $start = "# >>> dotfiles ai:$Name >>>"
     $end = "# <<< dotfiles ai:$Name <<<"
     $existing = ''
@@ -321,17 +376,27 @@ function Update-TomlManifest {
     if ($existing.Contains("`r`n")) { $eol = "`r`n" }
     $body = $content.Trim("`r`n".ToCharArray()) -split "`r?`n"
     $block = (@($start) + @($body) + @($end)) -join $eol
-    $startIndex = $existing.IndexOf($start)
-    $endIndex = $existing.IndexOf($end)
-    if ($startIndex -ge 0 -and $endIndex -gt $startIndex) {
+    $startCount = ([regex]::Matches($existing, [regex]::Escape($start))).Count
+    $endCount = ([regex]::Matches($existing, [regex]::Escape($end))).Count
+    if ($startCount -eq 0 -and $endCount -eq 0) {
+        if ($existing.Length -gt 0) {
+            if ($existing.EndsWith("`n")) { $newText = $existing + $eol + $block + $eol }
+            else { $newText = $existing + $eol + $eol + $block + $eol }
+        }
+        else {
+            $newText = $block + $eol
+        }
+    }
+    elseif ($startCount -eq 1 -and $endCount -eq 1) {
+        $startIndex = $existing.IndexOf($start)
+        $endIndex = $existing.IndexOf($end)
+        if ($endIndex -le $startIndex) {
+            throw "Malformed managed block markers in $Target"
+        }
         $newText = $existing.Substring(0, $startIndex) + $block + $existing.Substring($endIndex + $end.Length)
     }
-    elseif ($existing.Length -gt 0) {
-        if ($existing.EndsWith("`n")) { $newText = $existing + $eol + $block + $eol }
-        else { $newText = $existing + $eol + $eol + $block + $eol }
-    }
     else {
-        $newText = $block + $eol
+        throw "Malformed or duplicate managed block markers in $Target"
     }
     if ((Test-Path -LiteralPath $Target) -and $newText -eq $existing) {
         Write-Host "  ok: $Target"
@@ -363,12 +428,13 @@ if (Test-AiPart 'ai-instructions') {
 if (Test-AiPart 'ai-skills') {
     Write-Host '[*] Linking AI skills'
     $sharedSkills = Join-Path $DotfilesDir 'ai\skills'
-    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.claude\skills')
-    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.codex\skills')
-    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.config\opencode\skills')
-    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\claude\skills') -DestRoot (Join-Path $TargetHome '.claude\skills')
-    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\codex\skills') -DestRoot (Join-Path $TargetHome '.codex\skills')
-    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\opencode\skills') -DestRoot (Join-Path $TargetHome '.config\opencode\skills')
+    $sharedAllowList = Join-Path $DotfilesDir 'ai\approved-skills.txt'
+    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.claude\skills') -AllowList $sharedAllowList
+    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.codex\skills') -AllowList $sharedAllowList
+    Set-SkillTree -SourceRoot $sharedSkills -DestRoot (Join-Path $TargetHome '.config\opencode\skills') -AllowList $sharedAllowList
+    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\claude\skills') -DestRoot (Join-Path $TargetHome '.claude\skills') -AllowList (Join-Path $DotfilesDir 'ai\claude\approved-skills.txt')
+    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\codex\skills') -DestRoot (Join-Path $TargetHome '.codex\skills') -AllowList (Join-Path $DotfilesDir 'ai\codex\approved-skills.txt')
+    Set-SkillTree -SourceRoot (Join-Path $DotfilesDir 'ai\opencode\skills') -DestRoot (Join-Path $TargetHome '.config\opencode\skills') -AllowList (Join-Path $DotfilesDir 'ai\opencode\approved-skills.txt')
 }
 
 if (Test-AiPart 'ai-plugins') {

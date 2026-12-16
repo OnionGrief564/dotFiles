@@ -75,6 +75,10 @@ done
 if [[ -n "$ROOT_DIR" ]]; then
 	TARGET_HOME="$ROOT_DIR"
 	export HOME="$TARGET_HOME"
+	export XDG_CONFIG_HOME="$TARGET_HOME/.config"
+	export XDG_DATA_HOME="$TARGET_HOME/.local/share"
+	export XDG_CACHE_HOME="$TARGET_HOME/.cache"
+	export XDG_STATE_HOME="$TARGET_HOME/.local/state"
 fi
 
 should_run() {
@@ -152,26 +156,47 @@ install_ai_instructions() {
 	link_path "$DOTFILES_DIR/ai/AGENTS.md" "$TARGET_HOME/.config/opencode/AGENTS.md"
 }
 
+is_skill_approved() {
+	local name="$1"
+	local allowlist="$2"
+	local line
+	[[ -f "$allowlist" ]] || return 1
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		line="${line%%#*}"
+		line="${line#"${line%%[![:space:]]*}"}"
+		line="${line%"${line##*[![:space:]]}"}"
+		if [[ "$line" == "$name" ]]; then
+			return 0
+		fi
+	done <"$allowlist"
+	return 1
+}
+
 link_skills() {
 	local src_root="$1"
 	local dest_root="$2"
+	local allowlist="$3"
 	[[ -d "$src_root" ]] || return 0
 	local src name
 	for src in "$src_root"/*/; do
 		[[ -d "$src" ]] || continue
 		name="$(basename -- "${src%/}")"
+		if ! is_skill_approved "$name" "$allowlist"; then
+			echo "  skip: skill '$name' is not approved in $allowlist"
+			continue
+		fi
 		link_path "${src%/}" "$dest_root/$name"
 	done
 }
 
 install_ai_skills() {
 	echo "[*] Linking AI skills"
-	link_skills "$DOTFILES_DIR/ai/skills" "$TARGET_HOME/.claude/skills"
-	link_skills "$DOTFILES_DIR/ai/skills" "$TARGET_HOME/.codex/skills"
-	link_skills "$DOTFILES_DIR/ai/skills" "$TARGET_HOME/.config/opencode/skills"
-	link_skills "$DOTFILES_DIR/ai/claude/skills" "$TARGET_HOME/.claude/skills"
-	link_skills "$DOTFILES_DIR/ai/codex/skills" "$TARGET_HOME/.codex/skills"
-	link_skills "$DOTFILES_DIR/ai/opencode/skills" "$TARGET_HOME/.config/opencode/skills"
+	link_skills "$DOTFILES_DIR/ai/skills" "$TARGET_HOME/.claude/skills" "$DOTFILES_DIR/ai/approved-skills.txt"
+	link_skills "$DOTFILES_DIR/ai/skills" "$TARGET_HOME/.codex/skills" "$DOTFILES_DIR/ai/approved-skills.txt"
+	link_skills "$DOTFILES_DIR/ai/skills" "$TARGET_HOME/.config/opencode/skills" "$DOTFILES_DIR/ai/approved-skills.txt"
+	link_skills "$DOTFILES_DIR/ai/claude/skills" "$TARGET_HOME/.claude/skills" "$DOTFILES_DIR/ai/claude/approved-skills.txt"
+	link_skills "$DOTFILES_DIR/ai/codex/skills" "$TARGET_HOME/.codex/skills" "$DOTFILES_DIR/ai/codex/approved-skills.txt"
+	link_skills "$DOTFILES_DIR/ai/opencode/skills" "$TARGET_HOME/.config/opencode/skills" "$DOTFILES_DIR/ai/opencode/approved-skills.txt"
 }
 
 sync_json_manifest() {
@@ -181,6 +206,9 @@ sync_json_manifest() {
 	local -a args=(json --manifest "$manifest" --target "$target")
 	if [[ -n "$key" ]]; then
 		args+=(--key "$key")
+	fi
+	if [[ -n "$ROOT_DIR" ]]; then
+		args+=(--root "$TARGET_HOME")
 	fi
 	if $DRY_RUN; then
 		args+=(--dry-run)
@@ -193,6 +221,9 @@ sync_toml_manifest() {
 	local target="$2"
 	local name="$3"
 	local -a args=(tomlblock --manifest "$manifest" --target "$target" --name "$name")
+	if [[ -n "$ROOT_DIR" ]]; then
+		args+=(--root "$TARGET_HOME")
+	fi
 	if $DRY_RUN; then
 		args+=(--dry-run)
 	fi
@@ -288,7 +319,9 @@ install_nvim() {
 
 	echo "  installed $("$TARGET_HOME/.local/bin/nvim" --version | head -n1)"
 
-	if [[ ! -f "$TARGET_HOME/.local/share/nvim/lazy/lazy.nvim/lua/lazy/init.lua" ]]; then
+	if [[ -n "$ROOT_DIR" ]]; then
+		echo "  skip: --root mode skips Neovim plugin bootstrap"
+	elif [[ ! -f "$TARGET_HOME/.local/share/nvim/lazy/lazy.nvim/lua/lazy/init.lua" ]]; then
 		echo "  bootstrapping lazy.nvim plugins"
 		"$TARGET_HOME/.local/bin/nvim" --headless "+Lazy! sync" +qa ||
 			echo "  warn: Lazy sync exited non-zero; open nvim and run :Lazy"

@@ -70,11 +70,12 @@ The `ai/` folder holds shared and harness-specific AI files. See
 - `ai/claude/`, `ai/codex/`, `ai/opencode/` — harness-only skills, plugin
   lists, and MCP server definitions.
 
-Skills are linked. Plugins and MCP entries are merged into the existing
-local config files, so machine settings and secrets stay local. Codex uses
-marked blocks inside `~/.codex/config.toml`. Keep secrets, auth commands,
-bundled plugin caches, and machine paths out of Git. Add a skill only after
-the `skill-inspector` gate passes.
+Skills are linked only when listed in the matching `approved-skills.txt`
+allowlist. Plugins and MCP entries are merged into the existing local
+config files, so machine settings and secrets stay local. Codex uses marked
+blocks inside `~/.codex/config.toml`. Keep secrets, auth commands, bundled
+plugin caches, and machine paths out of Git. Add a skill only after the
+`skill-inspector` gate passes and then add it to the allowlist.
 
 ## Lint
 
