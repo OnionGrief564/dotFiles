@@ -17,8 +17,8 @@ check_tool() {
 	fi
 }
 
-check_tool shellcheck shellcheck "$ROOT"/scripts/install.sh "$ROOT"/scripts/cht.sh "$ROOT"/scripts/lint.sh
-check_tool shfmt shfmt -d "$ROOT"/scripts/install.sh "$ROOT"/scripts/cht.sh "$ROOT"/scripts/lint.sh
+check_tool shellcheck shellcheck "$ROOT"/scripts/install.sh "$ROOT"/scripts/install-skillspector.sh "$ROOT"/scripts/cht.sh "$ROOT"/scripts/lint.sh
+check_tool shfmt shfmt -d "$ROOT"/scripts/install.sh "$ROOT"/scripts/install-skillspector.sh "$ROOT"/scripts/cht.sh "$ROOT"/scripts/lint.sh
 check_tool stylua stylua --check "$ROOT"/nvim
 
 if command -v luacheck >/dev/null 2>&1; then
@@ -40,7 +40,7 @@ if command -v pwsh >/dev/null 2>&1; then
 		} else {
 			Write-Output "[skip] PSScriptAnalyzer not installed"
 		}
-	' "$ROOT"/scripts/install.ps1 "$ROOT"/windows/profile.ps1 || status=1
+	' "$ROOT"/scripts/install.ps1 "$ROOT"/scripts/install-skillspector.ps1 "$ROOT"/windows/profile.ps1 || status=1
 else
 	echo "[skip] pwsh not installed"
 fi

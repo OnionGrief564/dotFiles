@@ -14,7 +14,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
       - name: Shellcheck
-        run: shellcheck scripts/install.sh scripts/cht.sh scripts/lint.sh
+        run: shellcheck scripts/install.sh scripts/install-skillspector.sh scripts/cht.sh scripts/lint.sh
 
       - name: Stylua
         uses: JohnnyMorganz/stylua-action@v4
