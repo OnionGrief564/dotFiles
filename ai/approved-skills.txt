@@ -6,3 +6,4 @@ babysit-pr
 leaving-pr-comments
 catch-up
 full-stop
+browser-use

@@ -102,6 +102,37 @@ blocks inside `~/.codex/config.toml`. Keep secrets, auth commands, bundled
 plugin caches, and machine paths out of Git. Add a skill only after the
 `skill-inspector` gate passes and then add it to the allowlist.
 
+### browser-use
+
+The `browser-use` skill lives in `ai/skills/browser-use/` and is listed in
+`ai/approved-skills.txt`. Install the pinned CLI with:
+
+```bash
+uv tool install browser-use==1.0.12
+```
+
+Link the skill with the dotfiles installer. There is no need to run
+`browser-use skill install`:
+
+```bash
+./scripts/install.sh --only ai-skills --apply
+```
+
+```powershell
+./scripts/install.ps1 -Only ai-skills -Apply
+```
+
+To connect the CLI to your own Chrome or Brave browser:
+
+1. Open `chrome://inspect/#remote-debugging` in that browser.
+2. Tick **Allow remote debugging for this browser instance**.
+3. Run `browser-use --reload`, then any `browser-use` command.
+4. Click **Allow** on the browser's **Allow remote debugging?** dialog.
+
+If the attach fails, run `browser-use --doctor` and follow its output. Without
+your browser attached, the CLI runs its own Chromium on a temp profile.
+`browser-use --reload` closes it and restarts the daemon.
+
 ## Lint
 
 ```bash
