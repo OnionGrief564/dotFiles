@@ -1,3 +1,8 @@
 # Skills in ai/skills/ that passed the skill-inspector gate.
 # Add one skill directory name per line after approval.
 skill-inspector
+file-pr
+babysit-pr
+leaving-pr-comments
+catch-up
+full-stop
