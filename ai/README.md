@@ -36,10 +36,17 @@ Directories not listed are skipped.
 ## Manifest formats
 
 Claude plugins (`ai/claude/plugins.json`) is a JSON object. Its top-level
-keys are merged into `~/.claude/settings.json`:
+keys are merged into `~/.claude/settings.json`. Nested objects such as `env`
+are merged key by key, so existing values stay:
 
 ```json
 {
+  "env": {
+    "CLAUDE_CODE_AUTO_MODE_MODEL": "opencode-go/claude-haiku-5-5",
+    "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
+    "CLAUDE_CODE_WEBSEARCH_USE_CCR_PROXY": "0",
+    "CLAUDE_CODE_WEBFETCH_USE_CCR_PROXY": "0"
+  },
   "enabledPlugins": {
     "my-plugin@my-marketplace": true
   },
