@@ -542,6 +542,8 @@ if (Test-AiPart 'ai-instructions') {
     Set-DotfileLink -Source $agents -Destination (Join-Path $TargetHome '.claude\CLAUDE.md')
     Set-DotfileLink -Source $agents -Destination (Join-Path $TargetHome '.codex\AGENTS.md')
     Set-DotfileLink -Source $agents -Destination (Join-Path $TargetHome '.config\opencode\AGENTS.md')
+    $review = Join-Path $DotfilesDir 'ai\REVIEW.md'
+    Set-DotfileLink -Source $review -Destination (Join-Path $TargetHome '.claude\REVIEW.md')
 }
 
 if (Test-AiPart 'ai-skills') {

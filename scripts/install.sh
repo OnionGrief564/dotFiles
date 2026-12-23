@@ -170,6 +170,7 @@ install_ai_instructions() {
 	link_path "$DOTFILES_DIR/ai/AGENTS.md" "$TARGET_HOME/.claude/CLAUDE.md"
 	link_path "$DOTFILES_DIR/ai/AGENTS.md" "$TARGET_HOME/.codex/AGENTS.md"
 	link_path "$DOTFILES_DIR/ai/AGENTS.md" "$TARGET_HOME/.config/opencode/AGENTS.md"
+	link_path "$DOTFILES_DIR/ai/REVIEW.md" "$TARGET_HOME/.claude/REVIEW.md"
 }
 
 is_skill_approved() {

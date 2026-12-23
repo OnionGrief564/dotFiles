@@ -78,6 +78,8 @@ The `ai/` folder holds shared and harness-specific AI files. See
 - `ai/AGENTS.md` — shared global instructions. The installers symlink it to
   each harness's global file (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`,
   `~/.config/opencode/AGENTS.md`).
+- `ai/REVIEW.md` — global review rules. The installers symlink it to
+  `~/.claude/REVIEW.md`.
 - `ai/skills/` — shared skills. Linked into every harness's skills folder.
 - `ai/claude/`, `ai/codex/`, `ai/opencode/` — harness-only skills, plugin
   lists, and MCP server definitions.

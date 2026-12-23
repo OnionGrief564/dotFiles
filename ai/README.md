@@ -9,6 +9,7 @@ This folder keeps shared and harness-specific AI files in one place.
 | `ai/AGENTS.md` | Claude Code | `~/.claude/CLAUDE.md` | symlink |
 | `ai/AGENTS.md` | Codex | `~/.codex/AGENTS.md` | symlink |
 | `ai/AGENTS.md` | OpenCode | `~/.config/opencode/AGENTS.md` | symlink |
+| `ai/REVIEW.md` | Claude Code | `~/.claude/REVIEW.md` | symlink |
 | `ai/skills/<name>/` | All | `<harness>/skills/<name>` | symlink |
 | `ai/claude/skills/<name>/` | Claude Code | `~/.claude/skills/<name>` | symlink |
 | `ai/codex/skills/<name>/` | Codex | `~/.codex/skills/<name>` | symlink |
