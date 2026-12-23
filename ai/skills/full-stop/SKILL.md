@@ -26,8 +26,9 @@ merge it.
    they clear the repo's testing bar.
 3. **Open the PR:** Rebase onto the latest default branch and open a real PR
    (not a draft) with a short problem/fix summary, a Verification note
-   (`Tests kept: none` is fine), and your model/harness blurb. Attach
-   screenshots when they help and you have a way to upload them.
+   (`Tests kept: none` is fine), and your model/harness blurb. Before opening,
+   review the diff with `~/.claude/REVIEW.md` and the repo's `REVIEW.md` if it
+   exists. Attach screenshots when they help and you have a way to upload them.
 4. **Babysit to ready:** Once the PR is filed, use `babysit-pr`
    (`watch_pull_request` in T3 Code) to monitor CI and review bots. Prove any
    fixes before pushing.
