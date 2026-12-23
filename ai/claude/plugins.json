@@ -1,4 +1,10 @@
 {
+  "env": {
+    "CLAUDE_CODE_AUTO_MODE_MODEL": "opencode-go/claude-haiku-5-5",
+    "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
+    "CLAUDE_CODE_WEBSEARCH_USE_CCR_PROXY": "0",
+    "CLAUDE_CODE_WEBFETCH_USE_CCR_PROXY": "0"
+  },
   "enabledPlugins": {
     "mattpocock-skills@claude-plugins-official": true
   },
