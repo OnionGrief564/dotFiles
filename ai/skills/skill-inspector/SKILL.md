@@ -129,7 +129,7 @@ Never downgrade an unexplained HIGH or CRITICAL finding based only on reputation
 ## 6. Verdict Rubric and Install Posture
 
 | Score | Default posture |
-|---:|---|
+| ---: | --- |
 | 0–20 | Usually acceptable after quick source review. |
 | 21–35 | Acceptable only when findings are clearly explained. |
 | 36–50 | Manual review required; default to `CAUTION` unless every concern is explained. |

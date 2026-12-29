@@ -4,3 +4,4 @@
 *.bak.*
 .DS_Store
 lazy-lock.json
+megalinter-reports/

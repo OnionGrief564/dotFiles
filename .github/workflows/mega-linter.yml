@@ -1,0 +1,50 @@
+---
+name: mega-linter
+
+on: # yamllint disable-line rule:truthy - false positive
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  # APPLY_FIXES (the list of fixers) lives in .mega-linter.yml.
+  # These two must be env vars, not config file values.
+  APPLY_FIXES_EVENT: pull_request
+  APPLY_FIXES_MODE: commit
+
+jobs:
+  lint:
+    name: MegaLinter
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write       # push fix commits to PR branches
+      issues: write         # PR comments
+      pull-requests: write  # PR comments
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # MegaLinter needs git credentials to push fix commits.
+          persist-credentials: true # zizmor: ignore[artipacked]
+          fetch-depth: 0
+
+      - name: MegaLinter
+        uses: oxsecurity/megalinter@f2fe8c1cba37091848df3e524066c8c23ef353ed # v10.2.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VALIDATE_ALL_CODEBASE: true
+
+      - name: Upload MegaLinter reports
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: megalinter-reports
+          path: megalinter-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore

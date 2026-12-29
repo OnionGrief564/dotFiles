@@ -1,0 +1,168 @@
+---
+# Base MegaLinter configuration for new repositories.
+# Copy this file to the root of a repo as `.mega-linter.yml`.
+# Only the linters listed below run. Remove the ones a repo does not need.
+#
+# Most tool rules are inlined below as CLI flags. A few tools still need a
+# config file in the repo when you want custom rules:
+#   - ESLint: eslint.config.js or eslint.config.mjs at the repo root (flat config)
+#   - Java PMD: .github/linters/java-pmd-ruleset.xml
+#   - Java Checkstyle: .github/linters/sun_checks.xml
+#   - Kotlin detekt: .github/linters/detekt-config.yml
+# Without those files, MegaLinter runs those linters with its own defaults.
+
+ENABLE_LINTERS:
+  # Java / Kotlin
+  - JAVA_CHECKSTYLE
+  - JAVA_PMD
+  - KOTLIN_KTLINT
+  - KOTLIN_DETEKT
+  # TypeScript / JavaScript / React
+  - TYPESCRIPT_ES
+  - TYPESCRIPT_PRETTIER
+  - JAVASCRIPT_ES
+  - JAVASCRIPT_PRETTIER
+  - TSX_ESLINT
+  - JSX_ESLINT
+  # Python
+  - PYTHON_RUFF
+  - PYTHON_FLAKE8
+  # Formats and CI config
+  - JSON_JSONLINT
+  - YAML_YAMLLINT
+  - MARKDOWN_MARKDOWNLINT
+  - ACTION_ACTIONLINT
+  - ACTION_ZIZMOR
+  # Cross-repo checks
+  - COPYPASTE_JSCPD
+  - REPOSITORY_BETTERLEAKS
+  # Dotfiles and script repos. These were covered by the old lint.yml.
+  - BASH_SHELLCHECK
+  - LUA_STYLUA
+  # Optional, enable when the repo has these files:
+  # - BASH_SHFMT
+  # - LUA_LUACHECK
+  # - POWERSHELL_POWERSHELL
+
+# Rule files for tools that need them are read from .github/linters by default.
+# The folder is optional. To share rule files from another repo, set it to a
+# local path or a public URL, for example:
+# LINTER_RULES_PATH: https://raw.githubusercontent.com/<user>/<repo>/main/linters
+
+# Prettier is not the default JS/TS formatter: set it here.
+TYPESCRIPT_DEFAULT_STYLE: prettier
+JAVASCRIPT_DEFAULT_STYLE: prettier
+
+# Generated folders. Project-mode linters ignore regex filters, so real folder
+# names must also be listed in ADDITIONAL_EXCLUDED_DIRECTORIES.
+FILTER_REGEX_EXCLUDE: '(node_modules/|dist/|build/|target/|\.gradle/|\.venv/|megalinter-reports/)'
+ADDITIONAL_EXCLUDED_DIRECTORIES:
+  - node_modules
+  - dist
+  - build
+  - target
+  - .gradle
+  - .venv
+  - megalinter-reports
+
+# New repos: run these but do not block yet. They use MegaLinter defaults
+# until the repo has its own rule files. Remove a line once the repo is clean.
+DISABLE_ERRORS_LINTERS:
+  - JAVA_CHECKSTYLE
+  - JAVA_PMD
+  - KOTLIN_DETEKT
+
+# --- Python: Ruff ---------------------------------------------------------
+# Rules and thresholds are passed as CLI flags, so no ruff.toml is needed.
+# Inline --config values override a repo's pyproject.toml / ruff.toml.
+PYTHON_RUFF_ARGUMENTS:
+  - "--select=E,F,W,B,C90,PL,ARG,ERA,SIM,RUF"
+  - "--ignore=PLR2004"
+  - "--config"
+  - "line-length = 100"
+  - "--config"
+  - "lint.mccabe.max-complexity = 10"
+  - "--config"
+  - "lint.pylint.max-args = 5"
+  - "--config"
+  - "lint.pylint.max-branches = 12"
+  - "--config"
+  - "lint.pylint.max-returns = 6"
+  - "--config"
+  - "lint.pylint.max-statements = 50"
+  - "--config"
+  - "lint.pylint.max-nested-blocks = 5"
+
+# --- Python: Flake8 -------------------------------------------------------
+# Flake8 overlaps Ruff. Disable PYTHON_FLAKE8 or PYTHON_RUFF if reports
+# duplicate each other. max-complexity enables mccabe C901 checks.
+PYTHON_FLAKE8_ARGUMENTS:
+  - "--max-line-length=100"
+  - "--max-complexity=10"
+  - "--extend-ignore=E203,W503"
+
+# --- YAML: yamllint -------------------------------------------------------
+# --config-data passes the YAML config inline, so no .yamllint.yml is needed.
+# LINTER_DEFAULT stops MegaLinter from passing its own -c config file, which
+# conflicts with -d/--config-data.
+YAML_YAMLLINT_CONFIG_FILE: LINTER_DEFAULT
+YAML_YAMLLINT_ARGUMENTS:
+  - "--config-data"
+  - |
+    extends: default
+    rules:
+      line-length:
+        max: 120
+      document-start: disable
+      comments-indentation: disable
+      truthy:
+        allowed-values: ['true', 'false']
+
+# --- Markdown: markdownlint -----------------------------------------------
+# CLI flags override a repo's .markdownlint.json when present.
+# The trailing -- ends the variadic --disable list before file names.
+MARKDOWN_MARKDOWNLINT_CONFIG_FILE: LINTER_DEFAULT
+MARKDOWN_MARKDOWNLINT_ARGUMENTS:
+  - "--disable"
+  - "MD013"
+  - "MD033"
+  - "--"
+
+# --- JSON: jsonlint -------------------------------------------------------
+# Defaults check JSON syntax and structure. Skip JSONC files that allow
+# comments: TS configs, VS Code settings, devcontainer configs.
+JSON_JSONLINT_FILTER_REGEX_EXCLUDE: '(tsconfig.*|jsconfig.*|devcontainer|vscode)\.json$|\.vscode/'
+
+# --- Duplicate code: jscpd ------------------------------------------------
+# MegaLinter counts every clone in the output, so this is advisory for now.
+# Raise min-tokens or remove DISABLE_ERRORS once the repo is clean.
+COPYPASTE_JSCPD_ARGUMENTS:
+  - "--min-tokens"
+  - "100"
+  - "--min-lines"
+  - "10"
+COPYPASTE_JSCPD_DISABLE_ERRORS: true
+
+# --- Secrets: betterleaks -------------------------------------------------
+# Defaults scan the working tree. Add .betterleaksignore or .betterleaks.toml
+# if a repo needs allowlists. To scan only PR commits, also set:
+#   VALIDATE_ALL_CODEBASE: false
+#   REPOSITORY_BETTERLEAKS_PR_COMMITS_SCAN: true
+# and check out with full git history (fetch-depth: 0).
+
+# Optional: auto-fix files via formatters on pull requests.
+# APPLY_FIXES_EVENT / APPLY_FIXES_MODE must be set in the CI env, not here.
+APPLY_FIXES:
+  - KOTLIN_KTLINT
+  - TYPESCRIPT_PRETTIER
+  - JAVASCRIPT_PRETTIER
+  - PYTHON_RUFF
+  - MARKDOWN_MARKDOWNLINT
+
+# Reports
+JSON_REPORTER: true
+SARIF_REPORTER: true
+MARKDOWN_SUMMARY_REPORTER: true
+CLEAR_REPORT_FOLDER: true
+SHOW_ELAPSED_TIME: true
+FLAVOR_SUGGESTIONS: false
