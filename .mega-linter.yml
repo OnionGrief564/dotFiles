@@ -44,6 +44,10 @@ ENABLE_LINTERS:
   # - LUA_LUACHECK
   # - POWERSHELL_POWERSHELL
 
+# Run zizmor offline. With a token in CI it goes online, fetches action repos
+# through the job token, and can fail with HTTP 401.
+ACTION_ZIZMOR_ARGUMENTS: "--offline"
+
 # Rule files for tools that need them are read from .github/linters by default.
 # The folder is optional. To share rule files from another repo, set it to a
 # local path or a public URL, for example:
