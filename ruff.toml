@@ -1,0 +1,15 @@
+line-length = 100
+
+[lint]
+select = ["E", "F", "W", "B", "C90", "PL", "ARG", "ERA", "SIM", "RUF"]
+ignore = ["PLR2004"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 5
+max-branches = 12
+max-returns = 6
+max-statements = 50
+max-nested-blocks = 5

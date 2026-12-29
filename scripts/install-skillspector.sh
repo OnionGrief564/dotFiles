@@ -29,7 +29,7 @@ EOF
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--python)
-		if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+		if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
 			echo "Missing value for --python" >&2
 			exit 1
 		fi
@@ -60,7 +60,7 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-if [[ -z "$PYTHON_VERSION" ]]; then
+if [[ -z $PYTHON_VERSION ]]; then
 	echo "Missing value for --python" >&2
 	exit 1
 fi
@@ -85,7 +85,7 @@ if command -v skillspector >/dev/null 2>&1; then
 else
 	echo "  warn: skillspector is installed, but it is not on PATH." >&2
 	bin_dir="$(uv tool dir --bin 2>/dev/null || true)"
-	if [[ -n "$bin_dir" ]]; then
+	if [[ -n $bin_dir ]]; then
 		echo "  warn: add this folder to PATH: $bin_dir" >&2
 	fi
 fi

@@ -105,6 +105,39 @@ def cmd_json(args):
     print("  merge: {} -> {}".format(args.manifest, args.target))
 
 
+def append_managed_block(existing, block, eol):
+    if not existing:
+        return block + eol
+    separator = eol if existing.endswith("\n") else eol + eol
+    return existing + separator + block + eol
+
+
+def update_managed_block(existing, block, markers, target, eol):
+    start_marker, end_marker = markers
+    start_count = existing.count(start_marker)
+    end_count = existing.count(end_marker)
+    if start_count == 0 and end_count == 0:
+        return append_managed_block(existing, block, eol)
+    if start_count != 1 or end_count != 1:
+        sys.exit(
+            "Malformed or duplicate managed block markers in {}".format(target)
+        )
+    start_index = existing.find(start_marker)
+    end_index = existing.find(end_marker)
+    if end_index <= start_index:
+        sys.exit("Malformed managed block markers in {}".format(target))
+    return existing[:start_index] + block + existing[end_index + len(end_marker) :]
+
+
+def write_text_target(path, text, target_exists):
+    parent = os.path.dirname(path)
+    os.makedirs(parent, exist_ok=True)
+    if target_exists:
+        backup(path)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
 def cmd_toml(args):
     with open(args.manifest, "r", encoding="utf-8") as handle:
         content = handle.read()
@@ -127,40 +160,12 @@ def cmd_toml(args):
     if target_exists:
         with open(target_path, "r", encoding="utf-8", newline="") as handle:
             existing = handle.read()
-        if "\r\n" in existing:
-            eol = "\r\n"
+        eol = "\r\n" if "\r\n" in existing else "\n"
 
     body = content.strip("\n").replace("\r\n", "\n").split("\n")
-    block = eol.join([start_marker] + body + [end_marker])
-
-    start_count = existing.count(start_marker)
-    end_count = existing.count(end_marker)
-    if start_count == 0 and end_count == 0:
-        if existing:
-            if existing.endswith("\n"):
-                new_text = existing + eol + block + eol
-            else:
-                new_text = existing + eol + eol + block + eol
-        else:
-            new_text = block + eol
-    elif start_count == 1 and end_count == 1:
-        start_index = existing.find(start_marker)
-        end_index = existing.find(end_marker)
-        if end_index <= start_index:
-            sys.exit(
-                "Malformed managed block markers in {}".format(args.target)
-            )
-        new_text = (
-            existing[:start_index]
-            + block
-            + existing[end_index + len(end_marker) :]
-        )
-    else:
-        sys.exit(
-            "Malformed or duplicate managed block markers in {}".format(
-                args.target
-            )
-        )
+    block = eol.join([start_marker, *body, end_marker])
+    markers = (start_marker, end_marker)
+    new_text = update_managed_block(existing, block, markers, args.target, eol)
 
     if target_exists and new_text == existing:
         print("  ok: {}".format(args.target))
@@ -174,12 +179,7 @@ def cmd_toml(args):
         )
         return
 
-    parent = os.path.dirname(target_path)
-    os.makedirs(parent, exist_ok=True)
-    if target_exists:
-        backup(target_path)
-    with open(target_path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(new_text)
+    write_text_target(target_path, new_text, target_exists)
     print("  merge: {} -> {}".format(args.manifest, args.target))
 
 
