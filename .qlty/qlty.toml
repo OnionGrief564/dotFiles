@@ -92,7 +92,6 @@ name = "yamllint"
 
 [[plugin]]
 name = "markdownlint"
-drivers = ["lint"]
 
 [[plugin]]
 name = "actionlint"

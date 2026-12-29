@@ -17,17 +17,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: read
+      contents: write
     env:
       QLTY_TELEMETRY: "off"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          persist-credentials: false
+          # Push auto-fix commits back to same-repo PR branches.
+          persist-credentials: true  # zizmor: ignore[artipacked]
+          ref: >-
+            ${{ github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.head_ref || github.ref }}
 
       - name: Install Qlty CLI
         uses: qltysh/qlty-action/install@56bee2d751c94b7bd8de22f64c9b5f398048e13f  # v2.8.1
+
+      - name: Auto-fix
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          qlty fmt --all || true
+          qlty check --all --fix || true
+
+      - name: Commit fixes
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "Apply Qlty auto-fixes"
+            git push
+          fi
 
       - name: Run Qlty checks
         run: qlty check --all
