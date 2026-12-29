@@ -7,7 +7,7 @@
 vim.g.mapleader = " "
 vim.g.maplocalleader = "\\"
 
-vim.cmd("source " .. vim.fn.stdpath("config") .. "/vim/without_plugins.vim")
+vim.cmd.source(vim.fn.stdpath("config") .. "/vim/without_plugins.vim")
 
 -- Setting command to edit this file
 vim.api.nvim_create_user_command("EditConfig", function()

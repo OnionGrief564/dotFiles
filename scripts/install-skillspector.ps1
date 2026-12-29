@@ -36,6 +36,7 @@ if ($Apply -and $PSBoundParameters.ContainsKey('DryRun')) {
 }
 if (-not $Apply) { $DryRun = $true }
 
+# nosemgrep: unpinned-git-install -- tracks upstream main on purpose
 $Package = 'git+https://github.com/NVIDIA/skillspector.git'
 $uvArgs = @('tool', 'install', '--python', $Python, $Package)
 

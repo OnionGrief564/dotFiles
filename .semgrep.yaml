@@ -1,0 +1,98 @@
+rules:
+  - id: python-insecure-hash
+    languages: [python]
+    severity: ERROR
+    message: Use sha256 instead of sha1 or md5.
+    pattern-either:
+      - pattern: hashlib.sha1(...)
+      - pattern: hashlib.md5(...)
+
+  - id: python-dynamic-code
+    languages: [python]
+    severity: ERROR
+    message: Avoid eval/exec. Parse data instead of running it as code.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: python-subprocess-shell
+    languages: [python]
+    severity: ERROR
+    message: Do not run a shell command string with shell=True. Pass an argv list instead.
+    pattern-either:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - pattern: os.system(...)
+
+  - id: python-open-without-encoding
+    languages: [python]
+    severity: WARNING
+    message: Pass encoding="utf-8" to text open() calls.
+    patterns:
+      - pattern: open($PATH, $MODE, ...)
+      - metavariable-regex:
+          metavariable: $MODE
+          regex: '^["''](?:r|w|a|r\+|w\+|a\+|rt|wt|at)["'']$'
+      - pattern-not: open($PATH, $MODE, encoding=..., ...)
+
+  - id: lua-vim-cmd-concat
+    languages: [lua]
+    severity: WARNING
+    message: Use vim.cmd.source(...) instead of building a vim.cmd string with ...
+    pattern: vim.cmd($LEFT .. $RIGHT)
+
+  - id: lua-vim-system-string
+    languages: [lua]
+    severity: ERROR
+    message: Pass a list of arguments to vim.fn.system instead of building a shell string.
+    pattern-either:
+      - pattern: vim.fn.system($LEFT .. $RIGHT)
+      - pattern: vim.fn.system(string.format(...))
+
+  - id: lua-dynamic-code
+    languages: [lua]
+    severity: ERROR
+    message: Avoid dynamic code execution and shell escapes in the editor config.
+    pattern-either:
+      - pattern: os.execute(...)
+      - pattern: io.popen(...)
+      - pattern: loadstring(...)
+      - pattern: load(...)
+
+  - id: powershell-invoke-expression
+    languages: [generic]
+    paths:
+      include:
+        - "*.ps1"
+    severity: ERROR
+    message: Avoid Invoke-Expression on command output.
+    pattern-regex: '(?i)\b(?:Invoke-Expression|iex)\b'
+
+  - id: bash-curl-pipe-shell
+    languages: [bash]
+    severity: ERROR
+    message: Do not pipe downloaded content directly into a shell.
+    pattern-either:
+      - pattern: curl $URL | bash
+      - pattern: curl $URL | sh
+      - pattern: wget $URL | bash
+      - pattern: wget $URL | sh
+
+  - id: unpinned-git-install
+    languages: [generic]
+    paths:
+      include:
+        - scripts/*.sh
+        - scripts/*.ps1
+    severity: WARNING
+    message: Pin git+https installs to a tag or commit.
+    pattern-regex: 'git\+https://[^\s"''`]+\.git["'']'
+
+  - id: unverified-latest-download
+    languages: [generic]
+    paths:
+      include:
+        - scripts/*.sh
+        - scripts/*.ps1
+    severity: WARNING
+    message: Pin the release version and verify its sha256 before running the download.
+    pattern-regex: 'releases/latest/download'

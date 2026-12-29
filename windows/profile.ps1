@@ -30,6 +30,7 @@ Set-PSReadLineKeyHandler -Chord Ctrl+J -Function HistorySearchForward
 Set-PSReadLineKeyHandler -Key Tab -Function Complete
 
 if (Get-Command jj -ErrorAction SilentlyContinue) {
+    # nosemgrep: powershell-invoke-expression -- jj emits the completion script
     (& jj util completion power-shell | Out-String) | Invoke-Expression
 }
 

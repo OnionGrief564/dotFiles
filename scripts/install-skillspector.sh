@@ -12,6 +12,7 @@ set -euo pipefail
 
 PYTHON_VERSION="3.13"
 DRY_RUN=true
+# nosemgrep: unpinned-git-install -- tracks upstream main on purpose
 PACKAGE="git+https://github.com/NVIDIA/skillspector.git"
 
 usage() {

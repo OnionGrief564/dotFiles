@@ -317,6 +317,7 @@ install_nvim() {
 		;;
 	esac
 
+	# nosemgrep: unverified-latest-download -- installs latest stable Neovim on purpose
 	local url="https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${arch}.tar.gz"
 	if $DRY_RUN; then
 		printf '[dry-run] download %s and install into %s/.local/opt/nvim\n' "$url" "$TARGET_HOME"

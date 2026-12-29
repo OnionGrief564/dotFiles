@@ -1,6 +1,7 @@
 # Base Qlty configuration for new repositories.
-# Copy `.qlty/` and the rule files at the repo root (ruff.toml, .flake8,
-# .yamllint.yml, .markdownlint.json) into a new repo.
+# Copy `.qlty/`, the rule files at the repo root (ruff.toml, .flake8,
+# .yamllint.yml, .markdownlint.json, .jscpd.json, .semgrep.yaml), and
+# scripts/qlty-jscpd.js into a new repo.
 # Only the plugins listed below run. Remove any a repo does not need.
 # Qlty finds rule files at the repo root or in `.qlty/configs/`.
 config_version = "0"
@@ -99,6 +100,15 @@ name = "actionlint"
 [[plugin]]
 name = "zizmor"
 
+# Custom antipattern rules for this repo.
+[[plugin]]
+name = "semgrep"
+
+# The default semgrep definition lists Linux and macOS only. Semgrep ships a
+# Windows wheel too, so run it on Windows for local checks.
+[plugins.definitions.semgrep]
+supported_platforms = ["linux", "macos", "windows"]
+
 # Shell
 [[plugin]]
 name = "shellcheck"
@@ -109,6 +119,28 @@ name = "shfmt"
 # Secrets
 [[plugin]]
 name = "trufflehog"
+
+# Duplicate code
+[[plugin]]
+name = "jscpd"
+
+[plugins.definitions.jscpd]
+runtime = "node"
+package = "jscpd"
+file_types = ["ALL"]
+known_good_version = "5.5.0"
+version_command = "jscpd --version"
+description = "Copy/paste detector for duplicated code"
+config_files = [".jscpd.json"]
+
+[plugins.definitions.jscpd.drivers.lint]
+script = "node scripts/qlty-jscpd.js ${tmpfile} ${target}"
+success_codes = [0]
+output = "tmpfile"
+output_format = "sarif"
+batch = true
+cache_results = false
+target = { type = "literal", path = "." }
 
 # Shell rc files: shellcheck targets bash, shfmt formats scripts with shebangs.
 [[exclude]]
