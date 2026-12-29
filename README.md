@@ -143,3 +143,9 @@ your browser attached, the CLI runs its own Chromium on a temp profile.
 
 Runs whichever of `shellcheck`, `shfmt`, `stylua`, `luacheck`, and
 `PSScriptAnalyzer` are installed.
+
+Enable the Qlty pre-push hook that auto-fixes and checks before pushing:
+
+```bash
+git config core.hooksPath .githooks
+```

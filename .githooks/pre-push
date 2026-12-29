@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Auto-fix, commit the fixes, and check with Qlty before pushing.
+if ! command -v qlty >/dev/null 2>&1; then
+	echo "pre-push: qlty not found, skipping" >&2
+	exit 0
+fi
+
+if [[ ! -f .qlty/qlty.toml ]]; then
+	exit 0
+fi
+
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+	echo "pre-push: uncommitted changes found, checking without auto-fix" >&2
+	qlty check --all
+	exit $?
+fi
+
+qlty fmt --all || true
+qlty check --all --fix || true
+
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+	git add -u
+	git commit -m "Apply Qlty auto-fixes"
+	echo "pre-push: Qlty auto-fixed files and committed them. Run git push again." >&2
+	exit 1
+fi
+
+qlty check --all

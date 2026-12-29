@@ -37,7 +37,7 @@ EOF
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--only)
-		if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+		if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
 			echo "Missing value for --only" >&2
 			exit 1
 		fi
@@ -46,14 +46,14 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--only=*)
 		ONLY="${1#*=}"
-		if [[ -z "$ONLY" ]]; then
+		if [[ -z $ONLY ]]; then
 			echo "Missing value for --only" >&2
 			exit 1
 		fi
 		shift
 		;;
 	--root)
-		if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+		if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
 			echo "Missing value for --root" >&2
 			exit 1
 		fi
@@ -62,7 +62,7 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--root=*)
 		ROOT_DIR="${1#*=}"
-		if [[ -z "$ROOT_DIR" ]]; then
+		if [[ -z $ROOT_DIR ]]; then
 			echo "Missing value for --root" >&2
 			exit 1
 		fi
@@ -88,7 +88,7 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-if [[ -n "$ROOT_DIR" ]]; then
+if [[ -n $ROOT_DIR ]]; then
 	TARGET_HOME="$ROOT_DIR"
 	export HOME="$TARGET_HOME"
 	export XDG_CONFIG_HOME="$TARGET_HOME/.config"
@@ -98,12 +98,12 @@ if [[ -n "$ROOT_DIR" ]]; then
 fi
 
 should_run() {
-	[[ -z "$ONLY" ]] && return 0
+	[[ -z $ONLY ]] && return 0
 	[[ ",$ONLY," == *",$1,"* ]]
 }
 
 should_run_ai_part() {
-	[[ -z "$ONLY" ]] && return 0
+	[[ -z $ONLY ]] && return 0
 	[[ ",$ONLY," == *",ai,"* || ",$ONLY," == *",$1,"* ]]
 }
 
@@ -124,12 +124,12 @@ link_path() {
 	local src="$1"
 	local dest="$2"
 
-	if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
+	if [[ -L $dest && "$(readlink "$dest")" == "$src" ]]; then
 		echo "  ok: $dest -> $src"
 		return 0
 	fi
 
-	if [[ -e "$dest" || -L "$dest" ]]; then
+	if [[ -e $dest || -L $dest ]]; then
 		local backup
 		backup="${dest}.bak.$(timestamp)"
 		echo "  backup: $dest -> $backup"
@@ -143,7 +143,7 @@ link_path() {
 
 install_packages() {
 	echo "[*] Installing system packages"
-	if [[ -n "$ROOT_DIR" ]]; then
+	if [[ -n $ROOT_DIR ]]; then
 		echo "  skip: --root mode leaves system packages unchanged"
 		return 0
 	fi
@@ -177,12 +177,12 @@ is_skill_approved() {
 	local name="$1"
 	local allowlist="$2"
 	local line
-	[[ -f "$allowlist" ]] || return 1
-	while IFS= read -r line || [[ -n "$line" ]]; do
+	[[ -f $allowlist ]] || return 1
+	while IFS= read -r line || [[ -n $line ]]; do
 		line="${line%%#*}"
 		line="${line#"${line%%[![:space:]]*}"}"
 		line="${line%"${line##*[![:space:]]}"}"
-		if [[ "$line" == "$name" ]]; then
+		if [[ $line == "$name" ]]; then
 			return 0
 		fi
 	done <"$allowlist"
@@ -193,10 +193,10 @@ link_skills() {
 	local src_root="$1"
 	local dest_root="$2"
 	local allowlist="$3"
-	[[ -d "$src_root" ]] || return 0
+	[[ -d $src_root ]] || return 0
 	local src name
 	for src in "$src_root"/*/; do
-		[[ -d "$src" ]] || continue
+		[[ -d $src ]] || continue
 		name="$(basename -- "${src%/}")"
 		if ! is_skill_approved "$name" "$allowlist"; then
 			echo "  skip: skill '$name' is not approved in $allowlist"
@@ -221,10 +221,10 @@ sync_json_manifest() {
 	local target="$2"
 	local key="${3:-}"
 	local -a args=(json --manifest "$manifest" --target "$target")
-	if [[ -n "$key" ]]; then
+	if [[ -n $key ]]; then
 		args+=(--key "$key")
 	fi
-	if [[ -n "$ROOT_DIR" ]]; then
+	if [[ -n $ROOT_DIR ]]; then
 		args+=(--root "$TARGET_HOME")
 	fi
 	if $DRY_RUN; then
@@ -238,7 +238,7 @@ sync_toml_manifest() {
 	local target="$2"
 	local name="$3"
 	local -a args=(tomlblock --manifest "$manifest" --target "$target" --name "$name")
-	if [[ -n "$ROOT_DIR" ]]; then
+	if [[ -n $ROOT_DIR ]]; then
 		args+=(--root "$TARGET_HOME")
 	fi
 	if $DRY_RUN; then
@@ -283,9 +283,9 @@ install_zsh() {
 
 	local zsh_bin
 	zsh_bin="$(command -v zsh || true)"
-	if [[ -n "$ROOT_DIR" ]]; then
+	if [[ -n $ROOT_DIR ]]; then
 		echo "  skip: --root mode leaves the login shell unchanged"
-	elif [[ -n "$zsh_bin" && "${SHELL:-}" != "$zsh_bin" ]]; then
+	elif [[ -n $zsh_bin && ${SHELL:-} != "$zsh_bin" ]]; then
 		echo "  setting login shell to $zsh_bin"
 		run chsh -s "$zsh_bin"
 	fi
@@ -317,6 +317,7 @@ install_nvim() {
 		;;
 	esac
 
+	# nosemgrep: unverified-latest-download -- installs latest stable Neovim on purpose
 	local url="https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${arch}.tar.gz"
 	if $DRY_RUN; then
 		printf '[dry-run] download %s and install into %s/.local/opt/nvim\n' "$url" "$TARGET_HOME"
@@ -336,7 +337,7 @@ install_nvim() {
 
 	echo "  installed $("$TARGET_HOME/.local/bin/nvim" --version | head -n1)"
 
-	if [[ -n "$ROOT_DIR" ]]; then
+	if [[ -n $ROOT_DIR ]]; then
 		echo "  skip: --root mode skips Neovim plugin bootstrap"
 	elif [[ ! -f "$TARGET_HOME/.local/share/nvim/lazy/lazy.nvim/lua/lazy/init.lua" ]]; then
 		echo "  bootstrapping lazy.nvim plugins"

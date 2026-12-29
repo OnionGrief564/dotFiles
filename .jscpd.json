@@ -1,0 +1,9 @@
+{
+  "minLines": 10,
+  "minTokens": 100,
+  "ignore": [
+    "**/.git/**",
+    "**/.qlty/**",
+    "**/node_modules/**"
+  ]
+}

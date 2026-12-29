@@ -1,0 +1,171 @@
+# Base Qlty configuration for new repositories.
+# Copy `.qlty/`, the rule files at the repo root (ruff.toml, .flake8,
+# .yamllint.yml, .markdownlint.json, .jscpd.json, .semgrep.yaml), and
+# scripts/qlty-jscpd.js into a new repo.
+# Only the plugins listed below run. Remove any a repo does not need.
+# Qlty finds rule files at the repo root or in `.qlty/configs/`.
+config_version = "0"
+
+exclude_patterns = [
+  "*_min.*",
+  "*-min.*",
+  "*.min.*",
+  "**/.yarn/**",
+  "**/*.d.ts",
+  "**/assets/**",
+  "**/bower_components/**",
+  "**/build/**",
+  "**/cache/**",
+  "**/db/**",
+  "**/deps/**",
+  "**/dist/**",
+  "**/extern/**",
+  "**/external/**",
+  "**/generated/**",
+  "**/Godeps/**",
+  "**/gradlew/**",
+  "**/mvnw/**",
+  "**/node_modules/**",
+  "**/protos/**",
+  "**/seed/**",
+  "**/target/**",
+  "**/templates/**",
+  "**/testdata/**",
+  "**/vendor/**",
+  "**/.gradle/**",
+  "**/.venv/**",
+]
+
+test_patterns = [
+  "**/test/**",
+  "**/spec/**",
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/*_test.*",
+  "**/*_spec.*",
+  "**/test_*.*",
+  "**/spec_*.*",
+]
+
+[[source]]
+name = "default"
+default = true
+
+# Qlty runs its own maintainability checks (complexity, parameter counts,
+# duplication, and more) for supported languages. Thresholds use the defaults.
+# Override per smell with `[smells.<name>]`, or per language with
+# `[language.<lang>.smells.<name>]`.
+[smells]
+mode = "comment"
+
+# Java / Kotlin
+[[plugin]]
+name = "pmd"
+
+[[plugin]]
+name = "ktlint"
+drivers = ["lint"]
+
+# Checkstyle needs a checkstyle.xml config file. Add one, then uncomment:
+# [[plugin]]
+# name = "checkstyle"
+
+# TypeScript / JavaScript
+# ESLint needs an eslint.config.js flat config file.
+# Prettier needs a .prettierrc config file.
+# Add those files, then uncomment:
+# [[plugin]]
+# name = "eslint"
+# [[plugin]]
+# name = "prettier"
+
+# Python
+[[plugin]]
+name = "ruff"
+drivers = ["lint"]
+
+[[plugin]]
+name = "flake8"
+
+# YAML / Markdown / GitHub Actions
+[[plugin]]
+name = "yamllint"
+
+[[plugin]]
+name = "markdownlint"
+
+[[plugin]]
+name = "actionlint"
+
+[[plugin]]
+name = "zizmor"
+
+# Custom antipattern rules for this repo.
+[[plugin]]
+name = "semgrep"
+
+# The default semgrep definition lists Linux and macOS only. Semgrep ships a
+# Windows wheel too, so run it on Windows for local checks.
+[plugins.definitions.semgrep]
+supported_platforms = ["linux", "macos", "windows"]
+
+# Shell
+[[plugin]]
+name = "shellcheck"
+
+[[plugin]]
+name = "shfmt"
+
+# Secrets
+[[plugin]]
+name = "trufflehog"
+
+# Duplicate code
+[[plugin]]
+name = "jscpd"
+
+[plugins.definitions.jscpd]
+runtime = "node"
+package = "jscpd"
+file_types = ["ALL"]
+known_good_version = "5.5.0"
+version_command = "jscpd --version"
+description = "Copy/paste detector for duplicated code"
+config_files = [".jscpd.json"]
+
+[plugins.definitions.jscpd.drivers.lint]
+script = "node scripts/qlty-jscpd.js ${tmpfile} ${target}"
+success_codes = [0]
+output = "tmpfile"
+output_format = "sarif"
+batch = true
+cache_results = false
+target = { type = "literal", path = "." }
+
+# Shell rc files: shellcheck targets bash, shfmt formats scripts with shebangs.
+[[exclude]]
+plugins = ["shellcheck", "shfmt"]
+file_patterns = ["bashrc", "zshrc"]
+
+# Custom check: scripts/install.sh must pass in read-only dry-run mode.
+[[plugin]]
+name = "install-dry-run"
+version = "1.0.0"
+
+[plugins.definitions.install-dry-run]
+file_types = ["shell"]
+description = "Runs scripts/install.sh in dry-run mode"
+
+[plugins.definitions.install-dry-run.drivers.lint]
+script = "bash scripts/install-dry-run.sh"
+success_codes = [0]
+output = "pass_fail"
+batch = true
+cache_results = false
+target = { type = "literal", path = "." }
+
+# Qlty runs plugins with a minimal PATH. This check needs the host PATH so
+# `bash` and `python3` resolve the same way as in a normal shell.
+[[plugins.definitions.install-dry-run.environment]]
+name = "PATH"
+value = "${env.PATH}"

@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="${DOTFILES_DIR:-$(cd -- "$SCRIPT_DIR/.." && pwd)}"
 
 selected="$(cat "$DOTFILES_DIR/scripts/tmux-cht-languages" "$DOTFILES_DIR/scripts/tmux-cht-command" | fzf)" || exit 0
-[[ -n "$selected" ]] || exit 0
+[[ -n $selected ]] || exit 0
 
 read -r -p "Enter Query: " query
 
